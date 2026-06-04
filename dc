@@ -48,7 +48,7 @@ Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
 -- thin border
 local Border = Instance.new("UIStroke", Main)
 Border.Color       = Color3.fromRGB(60, 60, 60)
-Border.Thickness   = 1
+Border.Thickness   = 1.3
 Border.Transparency = 0
 
 -- ── TOP BAR ───────────────────────────────────────────────────────────────
