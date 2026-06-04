@@ -1,0 +1,401 @@
+-- ╔══════════════════════════════════════════╗
+-- ║        AUTO CLICKER  •  by script        ║
+-- ║        Greyscale UI  •  Roblox Luau      ║
+-- ╚══════════════════════════════════════════╝
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- ── CONFIG ──────────────────────────────────────────────────────────────
+local Config = {
+	Enabled       = false,
+	CPS           = 50,       -- Clicks per second (1–100)
+	ToggleKey     = Enum.KeyCode.F,
+	ClickButton   = Enum.UserInputType.MouseButton1,
+}
+
+-- ── STATE ────────────────────────────────────────────────────────────────
+local totalClicks  = 0
+local lastClickTime = 0
+local isDragging    = false
+local dragOffset    = Vector2.new()
+
+-- ── SCREEN GUI ────────────────────────────────────────────────────────────
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name            = "AutoClickerUI"
+ScreenGui.ResetOnSpawn    = false
+ScreenGui.ZIndexBehavior  = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder    = 999
+ScreenGui.Parent          = LocalPlayer.PlayerGui
+
+
+-- ── MAIN FRAME ───────────────────────────────────────────────────────────
+local Main = Instance.new("Frame")
+Main.Name             = "Main"
+Main.Size             = UDim2.new(0, 240, 0, 280)
+Main.Position         = UDim2.new(0.5, -120, 0.5, -140)
+Main.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+Main.BorderSizePixel  = 0
+Main.ClipsDescendants = true
+Main.Parent           = ScreenGui
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 14)
+
+-- thin border
+local Border = Instance.new("UIStroke", Main)
+Border.Color       = Color3.fromRGB(60, 60, 60)
+Border.Thickness   = 1
+Border.Transparency = 0
+
+-- ── TOP BAR ───────────────────────────────────────────────────────────────
+local TopBar = Instance.new("Frame")
+TopBar.Name             = "TopBar"
+TopBar.Size             = UDim2.new(1, 0, 0, 44)
+TopBar.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+TopBar.BorderSizePixel  = 0
+TopBar.Parent           = Main
+
+local TopBarCorner = Instance.new("UICorner", TopBar)
+TopBarCorner.CornerRadius = UDim.new(0, 14)
+
+-- fix bottom corners of top bar
+local TopBarFix = Instance.new("Frame")
+TopBarFix.Size             = UDim2.new(1, 0, 0, 14)
+TopBarFix.Position         = UDim2.new(0, 0, 1, -14)
+TopBarFix.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+TopBarFix.BorderSizePixel  = 0
+TopBarFix.Parent           = TopBar
+
+-- dot decorations
+local function MakeDot(color, xPos)
+	local d = Instance.new("Frame")
+	d.Size             = UDim2.new(0, 10, 0, 10)
+	d.Position         = UDim2.new(0, xPos, 0.5, -5)
+	d.BackgroundColor3 = color
+	d.BorderSizePixel  = 0
+	d.Parent           = TopBar
+	Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
+	return d
+end
+MakeDot(Color3.fromRGB(80, 80, 80), 14)
+MakeDot(Color3.fromRGB(60, 60, 60), 30)
+MakeDot(Color3.fromRGB(45, 45, 45), 46)
+
+local Title = Instance.new("TextLabel")
+Title.Size             = UDim2.new(1, -80, 1, 0)
+Title.Position         = UDim2.new(0, 68, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text             = "AUTO CLICKER"
+Title.TextColor3       = Color3.fromRGB(210, 210, 210)
+Title.TextSize         = 13
+Title.Font             = Enum.Font.GothamBold
+Title.TextXAlignment   = Enum.TextXAlignment.Left
+Title.Parent           = TopBar
+
+-- ── STATUS BADGE ──────────────────────────────────────────────────────────
+local Badge = Instance.new("Frame")
+Badge.Name             = "Badge"
+Badge.Size             = UDim2.new(0, 56, 0, 22)
+Badge.Position         = UDim2.new(1, -64, 0.5, -11)
+Badge.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+Badge.BorderSizePixel  = 0
+Badge.Parent           = TopBar
+Instance.new("UICorner", Badge).CornerRadius = UDim.new(0, 11)
+
+local BadgeText = Instance.new("TextLabel")
+BadgeText.Size             = UDim2.new(1, 0, 1, 0)
+BadgeText.BackgroundTransparency = 1
+BadgeText.Text             = "OFF"
+BadgeText.TextColor3       = Color3.fromRGB(120, 120, 120)
+BadgeText.TextSize         = 11
+BadgeText.Font             = Enum.Font.GothamBold
+BadgeText.Parent           = Badge
+
+-- ── BODY LAYOUT ───────────────────────────────────────────────────────────
+local Body = Instance.new("Frame")
+Body.Size             = UDim2.new(1, 0, 1, -44)
+Body.Position         = UDim2.new(0, 0, 0, 44)
+Body.BackgroundTransparency = 1
+Body.Parent           = Main
+
+local BodyLayout = Instance.new("UIListLayout", Body)
+BodyLayout.FillDirection  = Enum.FillDirection.Vertical
+BodyLayout.Padding        = UDim.new(0, 0)
+BodyLayout.SortOrder      = Enum.SortOrder.LayoutOrder
+
+local BodyPadding = Instance.new("UIPadding", Body)
+BodyPadding.PaddingLeft   = UDim.new(0, 18)
+BodyPadding.PaddingRight  = UDim.new(0, 18)
+BodyPadding.PaddingTop    = UDim.new(0, 16)
+BodyPadding.PaddingBottom = UDim.new(0, 16)
+
+-- ── HELPER: SECTION LABEL ─────────────────────────────────────────────────
+local function SectionLabel(parent, text, order)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size             = UDim2.new(1, 0, 0, 18)
+	lbl.BackgroundTransparency = 1
+	lbl.Text             = text
+	lbl.TextColor3       = Color3.fromRGB(90, 90, 90)
+	lbl.TextSize         = 10
+	lbl.Font             = Enum.Font.GothamBold
+	lbl.TextXAlignment   = Enum.TextXAlignment.Left
+	lbl.LayoutOrder      = order
+	lbl.Parent           = parent
+	return lbl
+end
+
+-- ── CLICK COUNTER DISPLAY ─────────────────────────────────────────────────
+SectionLabel(Body, "TOTAL CLICKS", 1)
+
+local CounterFrame = Instance.new("Frame")
+CounterFrame.Name             = "CounterFrame"
+CounterFrame.Size             = UDim2.new(1, 0, 0, 52)
+CounterFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+CounterFrame.BorderSizePixel  = 0
+CounterFrame.LayoutOrder      = 2
+CounterFrame.Parent           = Body
+Instance.new("UICorner", CounterFrame).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", CounterFrame).Color = Color3.fromRGB(50, 50, 50)
+
+local CounterLabel = Instance.new("TextLabel")
+CounterLabel.Size             = UDim2.new(1, 0, 1, 0)
+CounterLabel.BackgroundTransparency = 1
+CounterLabel.Text             = "0"
+CounterLabel.TextColor3       = Color3.fromRGB(230, 230, 230)
+CounterLabel.TextSize         = 26
+CounterLabel.Font             = Enum.Font.GothamBold
+CounterLabel.Parent           = CounterFrame
+
+local Spacer1 = Instance.new("Frame")
+Spacer1.Size             = UDim2.new(1, 0, 0, 10)
+Spacer1.BackgroundTransparency = 1
+Spacer1.LayoutOrder      = 3
+Spacer1.Parent           = Body
+
+-- ── CPS SLIDER SECTION ────────────────────────────────────────────────────
+SectionLabel(Body, "CLICKS PER SECOND", 4)
+
+local SliderFrame = Instance.new("Frame")
+SliderFrame.Name             = "SliderFrame"
+SliderFrame.Size             = UDim2.new(1, 0, 0, 36)
+SliderFrame.BackgroundTransparency = 1
+SliderFrame.LayoutOrder      = 5
+SliderFrame.Parent           = Body
+
+-- value label on the right
+local CPSValue = Instance.new("TextLabel")
+CPSValue.Size             = UDim2.new(0, 30, 1, 0)
+CPSValue.Position         = UDim2.new(1, -30, 0, 0)
+CPSValue.BackgroundTransparency = 1
+CPSValue.Text             = tostring(Config.CPS)
+CPSValue.TextColor3       = Color3.fromRGB(180, 180, 180)
+CPSValue.TextSize         = 13
+CPSValue.Font             = Enum.Font.GothamBold
+CPSValue.TextXAlignment   = Enum.TextXAlignment.Right
+CPSValue.Parent           = SliderFrame
+
+-- track
+local SliderTrack = Instance.new("Frame")
+SliderTrack.Name             = "Track"
+SliderTrack.Size             = UDim2.new(1, -42, 0, 4)
+SliderTrack.Position         = UDim2.new(0, 0, 0.5, -2)
+SliderTrack.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+SliderTrack.BorderSizePixel  = 0
+SliderTrack.Parent           = SliderFrame
+Instance.new("UICorner", SliderTrack).CornerRadius = UDim.new(1, 0)
+
+-- fill
+local SliderFill = Instance.new("Frame")
+SliderFill.Name             = "Fill"
+SliderFill.Size             = UDim2.new((Config.CPS - 1) / 49, 0, 1, 0)
+SliderFill.BackgroundColor3 = Color3.fromRGB(160, 160, 160)
+SliderFill.BorderSizePixel  = 0
+SliderFill.Parent           = SliderTrack
+Instance.new("UICorner", SliderFill).CornerRadius = UDim.new(1, 0)
+
+-- knob
+local SliderKnob = Instance.new("Frame")
+SliderKnob.Name             = "Knob"
+SliderKnob.Size             = UDim2.new(0, 14, 0, 14)
+SliderKnob.AnchorPoint      = Vector2.new(0.5, 0.5)
+SliderKnob.Position         = UDim2.new((Config.CPS - 1) / 49, 0, 0.5, 0)
+SliderKnob.BackgroundColor3 = Color3.fromRGB(210, 210, 210)
+SliderKnob.BorderSizePixel  = 0
+SliderKnob.ZIndex           = 2
+SliderKnob.Parent           = SliderTrack
+Instance.new("UICorner", SliderKnob).CornerRadius = UDim.new(1, 0)
+
+-- slider logic
+local sliderDragging = false
+
+SliderKnob.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		sliderDragging = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		sliderDragging = false
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(inp)
+	if sliderDragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+		local trackPos   = SliderTrack.AbsolutePosition.X
+		local trackWidth = SliderTrack.AbsoluteSize.X
+		local mouseX     = inp.Position.X
+		local alpha      = math.clamp((mouseX - trackPos) / trackWidth, 0, 1)
+		Config.CPS       = math.floor(alpha * 49) + 1
+		SliderFill.Size  = UDim2.new(alpha, 0, 1, 0)
+		SliderKnob.Position = UDim2.new(alpha, 0, 0.5, 0)
+		CPSValue.Text    = tostring(Config.CPS)
+	end
+end)
+
+local Spacer2 = Instance.new("Frame")
+Spacer2.Size             = UDim2.new(1, 0, 0, 10)
+Spacer2.BackgroundTransparency = 1
+Spacer2.LayoutOrder      = 6
+Spacer2.Parent           = Body
+
+-- ── TOGGLE BUTTON ─────────────────────────────────────────────────────────
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Name             = "ToggleBtn"
+ToggleBtn.Size             = UDim2.new(1, 0, 0, 42)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(38, 38, 38)
+ToggleBtn.BorderSizePixel  = 0
+ToggleBtn.Text             = "ENABLE  [ F ]"
+ToggleBtn.TextColor3       = Color3.fromRGB(170, 170, 170)
+ToggleBtn.TextSize         = 12
+ToggleBtn.Font             = Enum.Font.GothamBold
+ToggleBtn.LayoutOrder      = 7
+ToggleBtn.Parent           = Body
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 10)
+local ToggleBtnStroke = Instance.new("UIStroke", ToggleBtn)
+ToggleBtnStroke.Color     = Color3.fromRGB(60, 60, 60)
+ToggleBtnStroke.Thickness = 1
+
+-- ── KEYBIND HINT ──────────────────────────────────────────────────────────
+local Hint = Instance.new("TextLabel")
+Hint.Size             = UDim2.new(1, 0, 0, 16)
+Hint.BackgroundTransparency = 1
+Hint.Text             = "Press F to toggle  •  drag to move"
+Hint.TextColor3       = Color3.fromRGB(55, 55, 55)
+Hint.TextSize         = 10
+Hint.Font             = Enum.Font.Gotham
+Hint.LayoutOrder      = 8
+Hint.Parent           = Body
+
+-- ── TOGGLE LOGIC ──────────────────────────────────────────────────────────
+local function SetEnabled(state)
+	Config.Enabled = state
+
+	local tInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad)
+
+	if state then
+		TweenService:Create(ToggleBtn, tInfo, {
+			BackgroundColor3 = Color3.fromRGB(55, 55, 55),
+			TextColor3       = Color3.fromRGB(220, 220, 220),
+		}):Play()
+		TweenService:Create(BadgeText, tInfo, {
+			TextColor3 = Color3.fromRGB(200, 200, 200),
+		}):Play()
+		TweenService:Create(Badge, tInfo, {
+			BackgroundColor3 = Color3.fromRGB(65, 65, 65),
+		}):Play()
+		ToggleBtn.Text = "DISABLE  [ F ]"
+		BadgeText.Text = "ON"
+		ToggleBtnStroke.Color = Color3.fromRGB(100, 100, 100)
+	else
+		TweenService:Create(ToggleBtn, tInfo, {
+			BackgroundColor3 = Color3.fromRGB(38, 38, 38),
+			TextColor3       = Color3.fromRGB(170, 170, 170),
+		}):Play()
+		TweenService:Create(BadgeText, tInfo, {
+			TextColor3 = Color3.fromRGB(120, 120, 120),
+		}):Play()
+		TweenService:Create(Badge, tInfo, {
+			BackgroundColor3 = Color3.fromRGB(40, 40, 40),
+		}):Play()
+		ToggleBtn.Text = "ENABLE  [ F ]"
+		BadgeText.Text = "OFF"
+		ToggleBtnStroke.Color = Color3.fromRGB(60, 60, 60)
+	end
+end
+
+ToggleBtn.MouseButton1Click:Connect(function()
+	SetEnabled(not Config.Enabled)
+end)
+
+-- counter bump animation
+local function BumpCounter()
+	totalClicks += 1
+	CounterLabel.Text = tostring(totalClicks)
+	TweenService:Create(CounterLabel, TweenInfo.new(0.05), {
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+	}):Play()
+	task.delay(0.1, function()
+		TweenService:Create(CounterLabel, TweenInfo.new(0.15), {
+			TextColor3 = Color3.fromRGB(230, 230, 230),
+		}):Play()
+	end)
+end
+
+-- ── DRAGGING ──────────────────────────────────────────────────────────────
+TopBar.InputBegan:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		isDragging = true
+		dragOffset = Vector2.new(
+			inp.Position.X - Main.AbsolutePosition.X,
+			inp.Position.Y - Main.AbsolutePosition.Y
+		)
+	end
+end)
+
+TopBar.InputEnded:Connect(function(inp)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		isDragging = false
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(inp)
+	if isDragging and inp.UserInputType == Enum.UserInputType.MouseMovement then
+		local newX = inp.Position.X - dragOffset.X
+		local newY = inp.Position.Y - dragOffset.Y
+		Main.Position = UDim2.new(0, newX, 0, newY)
+	end
+end)
+
+-- ── KEYBOARD TOGGLE ───────────────────────────────────────────────────────
+UserInputService.InputBegan:Connect(function(inp, gpe)
+	if gpe then return end
+	if inp.KeyCode == Config.ToggleKey then
+		SetEnabled(not Config.Enabled)
+	end
+end)
+
+-- ── AUTO CLICK LOOP ───────────────────────────────────────────────────────
+RunService.Heartbeat:Connect(function()
+	if not Config.Enabled then return end
+
+	local now      = tick()
+	local interval = 1 / Config.CPS
+
+	if (now - lastClickTime) >= interval then
+		lastClickTime = now
+
+		-- fire the click
+		mouse1click()   -- works in most executors
+		-- fallback: mouse1press() / mouse1release() if above doesn't exist
+
+		BumpCounter()
+	end
+end)
+
+
+print("[AutoClicker] Loaded — Press F to toggle")
